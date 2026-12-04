@@ -677,4 +677,4 @@ def run_all_test_cases(test_cases_dir="Test_Cases", results_dir="Test_Results",
                         output_dir=str(base / results_dir / case_name))
 
 if __name__ == "__main__":
-    run_all_test_cases(N_particles=10000, num_runs=2)
+    run_all_test_cases(N_particles=500000, num_runs=10)
