@@ -1,0 +1,78 @@
+
+================ RUN 1/3 (5000 particles/method) ================
+--- Surface Tracking (Run 1) ---
+Measured mean free path: 6.199
+Status: 132 escaped | 4868 absorbed
+Number of virtual collisions: 0
+Runtime: 14.15 seconds
+--------------------------------------------------
+--- Woodcock Tracking (Delta) (Run 1) ---
+Measured mean free path: 6.360
+Status: 114 escaped | 4886 absorbed
+Number of virtual collisions: 210533
+Runtime: 20.03 seconds
+--------------------------------------------------
+--- Hybrid Woodcock Tracking (Run 1) ---
+Measured mean free path: 6.213
+Status: 133 escaped | 4867 absorbed
+Number of virtual collisions: 41379
+Runtime: 12.59 seconds
+--------------------------------------------------
+--- Hybrid Surface Tracking (Run 1) ---
+Measured mean free path: 6.325
+Status: 135 escaped | 4865 absorbed
+Number of virtual collisions: 41368
+Runtime: 11.80 seconds
+--------------------------------------------------
+
+================ RUN 2/3 (5000 particles/method) ================
+--- Surface Tracking (Run 2) ---
+Measured mean free path: 6.326
+Status: 137 escaped | 4863 absorbed
+Number of virtual collisions: 0
+Runtime: 14.88 seconds
+--------------------------------------------------
+--- Woodcock Tracking (Delta) (Run 2) ---
+Measured mean free path: 6.273
+Status: 128 escaped | 4872 absorbed
+Number of virtual collisions: 210715
+Runtime: 20.43 seconds
+--------------------------------------------------
+--- Hybrid Woodcock Tracking (Run 2) ---
+Measured mean free path: 6.360
+Status: 138 escaped | 4862 absorbed
+Number of virtual collisions: 43612
+Runtime: 12.82 seconds
+--------------------------------------------------
+--- Hybrid Surface Tracking (Run 2) ---
+Measured mean free path: 6.398
+Status: 132 escaped | 4868 absorbed
+Number of virtual collisions: 41478
+Runtime: 11.53 seconds
+--------------------------------------------------
+
+================ RUN 3/3 (5000 particles/method) ================
+--- Surface Tracking (Run 3) ---
+Measured mean free path: 6.348
+Status: 136 escaped | 4864 absorbed
+Number of virtual collisions: 0
+Runtime: 13.30 seconds
+--------------------------------------------------
+--- Woodcock Tracking (Delta) (Run 3) ---
+Measured mean free path: 6.234
+Status: 118 escaped | 4882 absorbed
+Number of virtual collisions: 204100
+Runtime: 12.66 seconds
+--------------------------------------------------
+--- Hybrid Woodcock Tracking (Run 3) ---
+Measured mean free path: 6.358
+Status: 141 escaped | 4859 absorbed
+Number of virtual collisions: 43017
+Runtime: 7.59 seconds
+--------------------------------------------------
+--- Hybrid Surface Tracking (Run 3) ---
+Measured mean free path: 6.269
+Status: 121 escaped | 4879 absorbed
+Number of virtual collisions: 41861
+Runtime: 7.56 seconds
+--------------------------------------------------

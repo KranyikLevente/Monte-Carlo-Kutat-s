@@ -1,20 +1,22 @@
 import csv
 import os
+from pathlib import Path
 import numpy as np
 
 
-def evaluate_runs(run_indices, output_dir="simulation_results"):
+def evaluate_runs(run_indices, output_dir="simulation_results", estimator="_flux"):
     run_indices = list(run_indices)
     if not run_indices:
         print("Error: No run indices provided.")
         return
 
     method_keys = [
-        ("Surface_flux", "Surface Tracking"),
-        ("Woodcock_flux", "Woodcock Tracking (Delta)"),
-        ("Hybrid_Woodcock_flux", "Hybrid Woodcock Tracking"),
-        ("Hybrid_Surface_flux", "Hybrid Surface Tracking"),
+        (f"Surface{estimator}", "Surface Tracking"),
+        (f"Woodcock{estimator}", "Woodcock Tracking (Delta)"),
+        (f"Hybrid_Woodcock{estimator}", "Hybrid Woodcock Tracking"),
+        (f"Hybrid_Surface{estimator}", "Hybrid Surface Tracking"),
     ]
+    tag = "" if estimator == "_flux" else estimator
 
     loaded_runs = []
     missing_runs = []
@@ -34,7 +36,7 @@ def evaluate_runs(run_indices, output_dir="simulation_results"):
     valid_run_set = set(valid_runs)
     run_range_str = f"{min(valid_runs):02d}_to_{max(valid_runs):02d}"
 
-    log_file_path = os.path.join(output_dir, f"evaluation_logs_runs_{run_range_str}.txt")
+    log_file_path = os.path.join(output_dir, f"evaluation_logs_runs_{run_range_str}{tag}.txt")
 
     with open(log_file_path, "w", encoding="utf-8") as log_file:
         def log_and_print(text):
@@ -59,6 +61,7 @@ def evaluate_runs(run_indices, output_dir="simulation_results"):
                         mfp_by_method[m_name].append(float(row["Mean_Free_Path"]))
 
         log_and_print(f"=== EVALUATION ACROSS {len(loaded_runs)} RUNS: {valid_runs} ===")
+        log_and_print(f"Estimator: {'flux tally (native)' if estimator == '_flux' else 'analog collision tally'}")
         log_and_print(f"Directory: {output_dir}\n")
 
         eval_summary = {}
@@ -74,12 +77,12 @@ def evaluate_runs(run_indices, output_dir="simulation_results"):
             arr = np.array(flux_stack, dtype=float)
 
             mean_flux = np.mean(arr, axis=0)
-            mean_sq_flux = np.mean(arr ** 2, axis=0)
-            std_flux = np.sqrt(np.maximum(mean_sq_flux - mean_flux ** 2, 0.0))
+            n_runs = arr.shape[0]
+            std_flux = np.std(arr, axis=0, ddof=1) if n_runs > 1 else np.zeros_like(mean_flux)
 
-            short = key.replace("_flux", "")
-            out_stats[f"{short}_flux_mean"] = mean_flux
-            out_stats[f"{short}_flux_std"] = std_flux
+            short = key[:-len(estimator)]
+            out_stats[f"{short}{estimator}_mean"] = mean_flux
+            out_stats[f"{short}{estimator}_std"] = std_flux
 
             global_mean_flux = float(np.mean(mean_flux))
             global_std_flux = float(np.mean(std_flux))
@@ -98,11 +101,9 @@ def evaluate_runs(run_indices, output_dir="simulation_results"):
             if rt_list:
                 rt_arr = np.array(rt_list, dtype=float)
                 mean_rt = float(np.mean(rt_arr))
-                std_rt = float(np.sqrt(np.mean(rt_arr ** 2) - np.mean(rt_arr) ** 2))
                 total_rt = float(np.sum(rt_arr))
             else:
                 mean_rt = np.nan
-                std_rt = np.nan
                 total_rt = np.nan
 
             if not np.isnan(mean_rel_unc) and mean_rel_unc > 0 and not np.isnan(mean_rt) and mean_rt > 0:
@@ -117,7 +118,6 @@ def evaluate_runs(run_indices, output_dir="simulation_results"):
                 "max_std_flux": max_voxel_std,
                 "mean_rel_unc": mean_rel_unc,
                 "mean_runtime_s": mean_rt,
-                "std_runtime_s": std_rt,
                 "total_runtime_s": total_rt,
                 "fom": fom,
             }
@@ -127,14 +127,14 @@ def evaluate_runs(run_indices, output_dir="simulation_results"):
             log_and_print(f"  Flux (peak voxel mean / std): {max_voxel_mean:.6e} / {max_voxel_std:.6e}")
             log_and_print(f"  Mean relative uncertainty (R): {mean_rel_unc:.4f}")
             if rt_list:
-                log_and_print(f"  Runtime per run (mean +- std): {mean_rt:.2f} s +- {std_rt:.2f} s (total: {total_rt:.2f} s)")
+                log_and_print(f"  Runtime per run (mean): {mean_rt:.2f} s (total: {total_rt:.2f} s)")
                 log_and_print(f"  Figure of Merit (1 / (R^2*T)): {fom:.4e}")
             if mfp_by_method[display_name]:
                 mfp_arr = np.array(mfp_by_method[display_name], dtype=float)
                 log_and_print(f"  Measured MFP (mean):           {np.mean(mfp_arr):.4f}")
             log_and_print("-" * 50)
 
-        stats_file = os.path.join(output_dir, f"evaluation_stats_runs_{run_range_str}.npz")
+        stats_file = os.path.join(output_dir, f"evaluation_stats_runs_{run_range_str}{tag}.npz")
         np.savez_compressed(stats_file, **out_stats)
 
     for _, data in loaded_runs:
@@ -143,6 +143,21 @@ def evaluate_runs(run_indices, output_dir="simulation_results"):
     return eval_summary
 
 
+def evaluate_all_test_cases(results_dir="Test_Results"):
+    base = Path(__file__).resolve().parent / results_dir
+    all_summaries = {}
+    for case_dir in sorted(p for p in base.iterdir() if p.is_dir()):
+        run_indices = sorted(int(f.stem.split("_")[-1]) for f in case_dir.glob("results_run_*.npz"))
+        if not run_indices:
+            print(f"Skipping {case_dir.name}: no results_run_*.npz files.")
+            continue
+        print(f"\n######## {case_dir.name}: runs {run_indices} ########")
+        all_summaries[case_dir.name] = {
+            "flux": evaluate_runs(run_indices, output_dir=str(case_dir), estimator="_flux"),
+            "flux_analog": evaluate_runs(run_indices, output_dir=str(case_dir), estimator="_flux_analog"),
+        }
+    return all_summaries
+
+
 if __name__ == "__main__":
-    num_runs_to_evaluate = 3
-    evaluate_runs(range(1, num_runs_to_evaluate + 1), output_dir="simulation_results")
+    evaluate_all_test_cases()

@@ -1,0 +1,9 @@
+Run,Method_ID,Method_Name,Mean_Free_Path,Escaped,Absorbed,Virtual_Collisions,Runtime_s
+1,Surface,Surface Tracking,6.544828334685694,904,9096,0,54.51721405982971
+1,Woodcock,Woodcock Tracking (Delta),6.55579207071138,977,9023,6543,3.6409127712249756
+1,Hybrid_Woodcock,Hybrid Woodcock Tracking,6.613554799051226,857,9143,6508,15.696843147277832
+1,Hybrid_Surface,Hybrid Surface Tracking,6.5889172831297085,888,9112,6373,17.283485889434814
+2,Surface,Surface Tracking,6.551668832898435,964,9036,0,54.99750518798828
+2,Woodcock,Woodcock Tracking (Delta),6.596560417685682,902,9098,6446,3.4951488971710205
+2,Hybrid_Woodcock,Hybrid Woodcock Tracking,6.643722981421269,855,9145,6452,15.500056028366089
+2,Hybrid_Surface,Hybrid Surface Tracking,6.577462778869614,930,9070,6354,16.887542486190796

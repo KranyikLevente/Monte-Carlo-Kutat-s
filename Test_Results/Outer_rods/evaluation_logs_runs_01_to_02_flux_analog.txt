@@ -1,0 +1,36 @@
+=== EVALUATION ACROSS 2 RUNS: [1, 2] ===
+Estimator: analog collision tally
+Directory: C:\Users\krany\Documents\Monte-Carlo-Kutat-s\Test_Results\Outer_rods
+
+--- Surface Tracking ---
+  Flux (domain avg mean +- std): 1.337404e-04 +- 1.128173e-04
+  Flux (peak voxel mean / std): 9.953173e-03 / 8.878892e-03
+  Mean relative uncertainty (R): 1.1715
+  Runtime per run (mean): 53.58 s (total: 107.15 s)
+  Figure of Merit (1 / (R^2*T)): 1.3601e-02
+  Measured MFP (mean):           7.7090
+--------------------------------------------------
+--- Woodcock Tracking (Delta) ---
+  Flux (domain avg mean +- std): 1.345263e-04 +- 1.131051e-04
+  Flux (peak voxel mean / std): 9.637176e-03 / 6.429605e-03
+  Mean relative uncertainty (R): 1.1686
+  Runtime per run (mean): 72.94 s (total: 145.88 s)
+  Figure of Merit (1 / (R^2*T)): 1.0039e-02
+  Measured MFP (mean):           7.6682
+--------------------------------------------------
+--- Hybrid Woodcock Tracking ---
+  Flux (domain avg mean +- std): 1.348811e-04 +- 1.141980e-04
+  Flux (peak voxel mean / std): 1.067879e-02 / 7.281602e-03
+  Mean relative uncertainty (R): 1.1721
+  Runtime per run (mean): 14.68 s (total: 29.36 s)
+  Figure of Merit (1 / (R^2*T)): 4.9592e-02
+  Measured MFP (mean):           7.7052
+--------------------------------------------------
+--- Hybrid Surface Tracking ---
+  Flux (domain avg mean +- std): 1.344732e-04 +- 1.117343e-04
+  Flux (peak voxel mean / std): 1.068806e-02 / 7.431680e-03
+  Mean relative uncertainty (R): 1.1609
+  Runtime per run (mean): 15.61 s (total: 31.21 s)
+  Figure of Merit (1 / (R^2*T)): 4.7545e-02
+  Measured MFP (mean):           7.6383
+--------------------------------------------------

@@ -4,6 +4,7 @@ from matplotlib.colors import LogNorm
 import time
 import os
 import csv
+from pathlib import Path
 
 
 def isotropic_dir():
@@ -39,6 +40,9 @@ class Grid:
 
         self.real_collisions = np.zeros(self.num_voxels, dtype=int)
         self.flux_tally = np.zeros(self.num_voxels, dtype=float)
+        # PE: beletehetunk egy analog utkozesi becslot is, es hasznalhatjuk az
+        #     optimalisabb becslot is
+        self.flux_tally_analog_coll = np.zeros(self.num_voxels, dtype=float)
 
         random_max_t = np.random.uniform(0.1,0.4)
         random_max_a = np.random.uniform(0.05,0.15)
@@ -49,6 +53,9 @@ class Grid:
         self.macro_block_size = int(macro_block_size)
         self.macro_num_blocks = self.num_voxels // self.macro_block_size
         self.macro_flux_tally = np.zeros(self.macro_num_blocks, dtype=float)
+        # PE: beletehetunk egy analog utkozesi becslot is, es hasznalhatjuk az
+        #     optimalisabb becslot is
+        self.macro_flux_tally_analog_coll = np.zeros(self.macro_num_blocks, dtype=float)
 
         self.sigma_maj = np.zeros(self.macro_num_blocks, dtype=float) 
         for i in range(self.macro_num_blocks[0]):
@@ -108,16 +115,21 @@ def woodcock_tracking(particle, grid, global_real_paths):
             break
 
         collision_voxel = grid.which_micro_voxel(particle.position)
-        # PE: this is not a correct tally!!!
-        # grid.flux_tally[collision_voxel] += random_distance
+        
         grid.flux_tally[collision_voxel] += 1/grid.sigma_maj_max
+        # PE: also tally on the majorant mesh
+        collision_voxel_macro=grid.which_macro_voxel(particle.position)
+        grid.macro_flux_tally[collision_voxel_macro] += 1/grid.sigma_maj_max
         
         sigma_t_local = grid.sigma_t[collision_voxel]
         probability_of_real = sigma_t_local / grid.sigma_maj_max
         
         if np.random.rand() < probability_of_real:
             grid.real_collisions[collision_voxel] += 1
-            
+            # PE: use an analog collision tally as well
+            grid.flux_tally_analog_coll[collision_voxel] += 1/sigma_t_local
+            # PE: also tally on the macro grid
+            grid.macro_flux_tally_analog_coll[collision_voxel_macro] += 1/sigma_t_local
             # Valós ütközés történt, elmentjük a két ütközés közti utat, majd nullázzuk
             global_real_paths.append(particle.path_since_last_real_collision)
             particle.path_since_last_real_collision = 0.0
@@ -144,9 +156,15 @@ def surface_tracking(particle, grid, global_real_paths):
             step_dist = optical_path / grid.sigma_t[current_voxel]
             particle.position += particle.direction * step_dist
             particle.path_since_last_real_collision += step_dist
+
             # PE: use collision tally for a fair comparison
-            # grid.flux_tally[current_voxel] += step_dist
-            grid.flux_tally[current_voxel] += 1/grid.sigma_t[current_voxel]
+            grid.flux_tally_analog_coll[current_voxel] += 1/grid.sigma_t[current_voxel]
+            # PE: but include a track length tally as well
+            grid.flux_tally[current_voxel] += step_dist
+            # PE: also tally on the macro mesh
+            grid.macro_flux_tally[current_macro_voxel] += step_dist
+            # PE: with collision tally as well
+            grid.macro_flux_tally_analog_coll[current_macro_voxel] += 1/grid.sigma_t[current_voxel]
             grid.real_collisions[current_voxel] += 1
             global_real_paths.append(particle.path_since_last_real_collision)
             particle.path_since_last_real_collision = 0.0
@@ -157,18 +175,19 @@ def surface_tracking(particle, grid, global_real_paths):
                 particle.direction = isotropic_dir()
                 optical_path = -np.log(np.random.rand())
         else:
-            step_dist = d_bound + 1e-6
+            step_dist = d_bound + 1e-6 # is this needed btw?
+            # PE: include the track length tally as well
+            grid.flux_tally[current_voxel] += step_dist
+            # PE: also tally on the macro mesh
+            grid.macro_flux_tally[current_macro_voxel] += step_dist
+
             particle.position += particle.direction * step_dist
             particle.path_since_last_real_collision += step_dist
-            # PE: use collision tally for a fair comparison
-            #grid.flux_tally[current_voxel] += step_dist
             
             optical_path -= step_dist * grid.sigma_t[current_voxel]
             if np.any(particle.position < 0) or np.any(particle.position >= grid.total_size):
                 particle.state = 'escaped'
                 break
-        # PE: the step dist can be added to the macro flux tally, if we want to
-        grid.macro_flux_tally[current_macro_voxel]+=step_dist
 
 def combined_woodcock_tracking(particle, grid, global_real_paths):
     macro_size = grid.voxel_size * grid.macro_block_size
@@ -186,15 +205,19 @@ def combined_woodcock_tracking(particle, grid, global_real_paths):
             
             current_micro = grid.which_micro_voxel(particle.position)
             
-            # PE: the distance is checked for the macro voxel, but added to micro?
-            #grid.flux_tally[current_micro] += d_woodcock
-            # use just a collision tally, that works for the micro 
-            grid.flux_tally[current_micro] += 1/grid.sigma_maj[current_macro]
+            # PE: use a virtual collision tally for the micro voxels
+            grid.flux_tally[current_micro] += 1/sigma_maj_local
+            # PE: also tally on the macro grid with track length tally
+            grid.macro_flux_tally[current_macro] += d_woodcock
             
             sigma_t_local = grid.sigma_t[current_micro]
             probability_of_real = sigma_t_local / sigma_maj_local
             
             if np.random.rand() < probability_of_real:
+                # PE: use an analog collision tally as well
+                grid.flux_tally_analog_coll[current_micro] += 1/sigma_t_local
+                # PE: also tally on the macro grid
+                grid.macro_flux_tally_analog_coll[current_macro] += 1/sigma_t_local
                 grid.real_collisions[current_micro] += 1
                 global_real_paths.append(particle.path_since_last_real_collision)
                 particle.path_since_last_real_collision = 0.0
@@ -207,11 +230,10 @@ def combined_woodcock_tracking(particle, grid, global_real_paths):
             else:
                 particle.virtual_collisions += 1
         else:
-            # PE: maybe shifting slightly results in the "extra" flux at boundaries?
-            step_dist = d_macro_bound + 1e-6
-            # PE: the distance is checked for the macro voxel, but added to micro?
-            #grid.flux_tally[current_micro] += step_dist
-            #grid.macro_flux_tally[current_macro] += 1/grid.sigma_maj[current_macro]
+            step_dist = d_macro_bound + 1e-6 # is this needed btw?
+            # PE: also tally on the macro grid with track length tally
+            grid.macro_flux_tally[current_macro] += step_dist
+          
             particle.position += particle.direction * step_dist
             particle.path_since_last_real_collision += step_dist
             
@@ -234,15 +256,19 @@ def combined_surface_tracking(particle, grid, global_real_paths):
             current_micro = grid.which_micro_voxel(particle.position)
             probability_of_real = grid.sigma_t[current_micro] / grid.sigma_maj[current_macro]
 
-            # PE: all of this was duplicated inside both branches of if-else
+            # PE: tally on the macro grid with track length tally
             grid.macro_flux_tally[current_macro] += step_dist
-            # PE: the distance is checked for the macro voxel, but added to micro?
-            #grid.flux_tally[current_micro] += step_dist
-            # use just a collision tally, that works for the micro 
+            # PE: use a virtual collision tally, that works for the micro 
             grid.flux_tally[current_micro] += 1/grid.sigma_maj[current_macro]
+
             particle.path_since_last_real_collision += step_dist
             
             if np.random.rand() < probability_of_real:
+                # PE: use an analog tally as well 
+                grid.flux_tally_analog_coll[current_micro] += 1/grid.sigma_t[current_micro]
+                # PE: for macro too 
+                grid.macro_flux_tally_analog_coll[current_macro] += 1/grid.sigma_t[current_micro]
+            
                 grid.real_collisions[current_micro] += 1
                 global_real_paths.append(particle.path_since_last_real_collision)
                 particle.path_since_last_real_collision = 0.0
@@ -256,15 +282,10 @@ def combined_surface_tracking(particle, grid, global_real_paths):
                 particle.virtual_collisions += 1
                 optical_path = -np.log(np.random.rand())
         else:
-            # PE: maybe shifting slightly results in the "extra" flux at boundaries?
-            step_dist = d_bound + 1e-6
-            # PE: the distance is checked for the macro voxel, but added to micro?
-            current_micro = grid.which_micro_voxel(particle.position)
-            # PE: either use collision tally for the micro flux
-            #grid.flux_tally[current_micro] += step_dist
-            # PE: or estimate on the macro voxels with the track length
+            step_dist = d_bound + 1e-6 # is this needed btw?
+            # PE: macro flux with the track length
             current_macro = grid.which_macro_voxel(particle.position)
-            grid.macro_flux_tally[current_macro] += step_dist            
+            grid.macro_flux_tally[current_macro] += step_dist        
             
             particle.position += particle.direction * step_dist
             particle.path_since_last_real_collision += step_dist
@@ -366,7 +387,7 @@ def compare_methods(N_particles=2000):
 
 
 def create_shared_grid():
-    shared_grid = Grid(num_voxels=[50, 50, 50], voxel_size=[1.0, 1.0, 1.0], macro_block_size=5)
+    shared_grid = Grid(num_voxels=[50, 50, 50], voxel_size=[1.0, 1.0, 1.0], macro_block_size=1)
     
     num_spikes = 0
     high_sigma_t = 5.0
@@ -384,15 +405,10 @@ def create_shared_grid():
 
     shared_grid.sigma_maj_max = np.max(shared_grid.sigma_maj)
     return shared_grid
-    
-import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib.colors import LogNorm
-import os
 
-def apply_rod(grid, m_x, m_y, high_sigma_t=5.0, rod_size=3):
+def apply_rod(grid, m_x, m_y, high_sigma_t=5.0, rod_size=2):
     """
-    Places a 'rod' with a 3x3 cross-section extending along the entire Z-axis.
+    Places a 'rod' with a 2x2 cross-section extending along the entire Z-axis.
     No Z coordinate is needed as it spans the entire model.
     """
     bs = grid.macro_block_size
@@ -424,7 +440,7 @@ def create_grid_edge_rods():
     edge_macros_xy = [
         (0, 0), (9, 9), (0, 9), (9, 0),  # Corners
         (5, 0), (0, 5), (5, 9), (9, 5),  # Middle of the edges
-        (2, 0), (7, 0)                   # Extra points
+        (2, 0), (7, 9)                   # Extra points
     ]
     
     for m_x, m_y in edge_macros_xy:
@@ -458,17 +474,16 @@ def create_grid_inner_rods():
     return grid
 
 
-def create_grid_systematic_rods():
-    """ CASE 3: Checkerboard arrangement (only in the X-Y plane). """
+def create_grid_systematic_rods(column_step=2):    
     grid = Grid(num_voxels=[50, 50, 50], voxel_size=[1.0, 1.0, 1.0], macro_block_size=5)
-    
-    np.random.seed(42)
-    for i in range(10):
-        for j in range(10):
-            if (i + j) % 2 == 0:
-                if np.random.rand() < 0.4:
-                    apply_rod(grid, i, j)
-                        
+
+    for i in range(grid.macro_num_blocks[0]):
+        if i % column_step != 0:                      
+            continue
+        for j in range(grid.macro_num_blocks[1]):
+            if (i // column_step + j) % 2 == 0:
+                apply_rod(grid, i, j)
+
     recalculate_macro_grid(grid)
     return grid
 
@@ -477,18 +492,13 @@ def create_grid_random_rods(num_rods=5):
     CASE 4: Randomly placed rods across the X-Y plane. 
     You can easily change the number of rods by passing a different num_rods value.
     """
-    grid = Grid(num_voxels=[20,20,20], voxel_size=[2.5, 2.5, 2.5], macro_block_size=2)
-    
-    # Optional: Set a seed if you want the "random" rods to be in the exact 
-    # same place every time you run the code for testing. 
-    # np.random.seed(42) 
+    grid = Grid(num_voxels=[50,50,50], voxel_size=[1.0, 1.0, 1.0], macro_block_size=5)
     
     for _ in range(num_rods):
         # Choose a random macroblock in the X and Y directions
         m_x = np.random.randint(0, grid.macro_num_blocks[0])
         m_y = np.random.randint(0, grid.macro_num_blocks[1])
         
-        # Place the rod in the chosen macroblock
         apply_rod(grid, m_x, m_y, high_sigma_t=5.0, rod_size=2)
         
     # Recalculate the macro grid maximums after placing all rods
@@ -515,16 +525,17 @@ def save_and_plot_initial_grid(grid, output_dir):
     mid_z_macro = grid.sigma_maj.shape[2] // 2
     
     # Using LogNorm for the color scale
-    norm_micro = LogNorm(vmin=np.min(grid.sigma_t), vmax=np.max(grid.sigma_t))
-    norm_macro = LogNorm(vmin=np.min(grid.sigma_maj), vmax=np.max(grid.sigma_maj))
+    cmap = plt.get_cmap('inferno').copy(); cmap.set_over('cyan')
+    norm_micro = LogNorm(vmin=grid.sigma_t.min(), vmax=grid.sigma_t[grid.sigma_t < 1.0].max())
+    norm_macro = LogNorm(vmin=grid.sigma_maj.min(), vmax=grid.sigma_maj[grid.sigma_maj < 1.0].max())
     
-    im0 = axes[0].imshow(grid.sigma_t[:, :, mid_z_micro], origin='lower', cmap='inferno', norm=norm_micro)
+    im0 = axes[0].imshow(grid.sigma_t[:, :, mid_z_micro], origin='lower', cmap=cmap, norm=norm_micro)
     axes[0].set_title(r'Micro Grid ($\Sigma_t$)', fontsize=13)
     axes[0].set_xlabel('X [voxel]')
     axes[0].set_ylabel('Y [voxel]')
     fig.colorbar(im0, ax=axes[0], fraction=0.046, pad=0.04)
     
-    im1 = axes[1].imshow(grid.sigma_maj[:, :, mid_z_macro], origin='lower', cmap='inferno', norm=norm_macro)
+    im1 = axes[1].imshow(grid.sigma_maj[:, :, mid_z_macro], origin='lower', cmap=cmap, norm=norm_macro)
     axes[1].set_title(r'Macro Grid ($\Sigma_{maj}$)', fontsize=13)
     axes[1].set_xlabel('X [macroblock]')
     axes[1].set_ylabel('Y [macroblock]')
@@ -534,10 +545,21 @@ def save_and_plot_initial_grid(grid, output_dir):
     plt.savefig(os.path.join(output_dir, "original_grid_sigma.png"), dpi=300, bbox_inches='tight')
     plt.close(fig)
 
-def run_experiments(N_particles=5000, num_runs=10, output_dir="simulation_results"):
+def load_grid_from_file(npz_path):
+    data = np.load(npz_path)
+    grid = Grid(num_voxels=data['num_voxels'],
+                voxel_size=data['voxel_size'],
+                macro_block_size=int(data['macro_block_size']))
+    grid.sigma_t = data['sigma_t']
+    grid.sigma_a = data['sigma_a']
+    grid.sigma_maj = data['sigma_maj']
+    grid.sigma_maj_max = np.max(grid.sigma_maj)
+    return grid
+
+def run_experiments(shared_grid, N_particles=5000, num_runs=10, output_dir="simulation_results"):
     os.makedirs(output_dir, exist_ok=True)
     
-    shared_grid = create_grid_random_rods(6)
+    #shared_grid = create_grid_systematic_rods()
     save_and_plot_initial_grid(shared_grid, output_dir)
     
     methods = [
@@ -570,6 +592,8 @@ def run_experiments(N_particles=5000, num_runs=10, output_dir="simulation_result
                 shared_grid.flux_tally.fill(0.0)
                 shared_grid.real_collisions.fill(0)
                 shared_grid.macro_flux_tally.fill(0.0)
+                shared_grid.flux_tally_analog_coll.fill(0.0)
+                shared_grid.macro_flux_tally_analog_coll.fill(0.0)
                 
                 t0 = time.time()
                 global_real_paths = []
@@ -598,12 +622,14 @@ def run_experiments(N_particles=5000, num_runs=10, output_dir="simulation_result
                 arrays_to_save[f"{short_name}_flux"] = scalar_flux
                 arrays_to_save[f"{short_name}_real_collisions"] = shared_grid.real_collisions.copy()
                 arrays_to_save[f"{short_name}_real_paths"] = np.array(global_real_paths)
+                arrays_to_save[f"{short_name}_flux_analog"] = (shared_grid.flux_tally_analog_coll / (N_particles * shared_grid.voxel_volume)).copy()
                 
                 if short_name == "Hybrid_Surface":
                     macro_vol = np.prod(shared_grid.voxel_size * shared_grid.macro_block_size)
                     macro_flux = (shared_grid.macro_flux_tally / (N_particles * macro_vol)).copy()
                     fluxes_for_plot["Macro Hybrid Surface"] = macro_flux
                     arrays_to_save["Macro_Hybrid_Surface_flux"] = macro_flux
+                    arrays_to_save["Macro_Hybrid_Surface_flux_analog"] = (shared_grid.macro_flux_tally_analog_coll / (N_particles * macro_vol)).copy()
                 
                 log_and_print(f"--- {display_name} (Run {run_idx}) ---")
                 log_and_print(f"Measured mean free path: {mean_path:.3f}")
@@ -617,7 +643,7 @@ def run_experiments(N_particles=5000, num_runs=10, output_dir="simulation_result
             npz_filename = os.path.join(output_dir, f"results_run_{run_idx:02d}.npz")
             np.savez_compressed(npz_filename, **arrays_to_save)
             
-            fig, axes = plt.subplots(1, 5, figsize=(22, 5))
+            fig, axes = plt.subplots(1, 4, figsize=(22, 5))
             fig.suptitle(f'Flux Map Comparison - Run {run_idx} (Logarithmic Scale)', fontsize=16)
             
             for ax, (name, flux) in zip(axes, fluxes_for_plot.items()):
@@ -638,5 +664,17 @@ def run_experiments(N_particles=5000, num_runs=10, output_dir="simulation_result
             plt.savefig(plot_filename, dpi=300)
             plt.close(fig)
 
+def run_all_test_cases(test_cases_dir="Test_Cases", results_dir="Test_Results",
+                       N_particles=10000, num_runs=3):
+    base = Path(__file__).resolve().parent
+    grid_files = sorted((base / test_cases_dir).glob("*/original_grid.npz"))
+    print(f"Found {len(grid_files)} test cases.")
+    for grid_file in grid_files:
+        case_name = grid_file.parent.name
+        print(f"\n######## {case_name} ########")
+        grid = load_grid_from_file(grid_file)
+        run_experiments(grid, N_particles=N_particles, num_runs=num_runs,
+                        output_dir=str(base / results_dir / case_name))
+
 if __name__ == "__main__":
-    run_experiments(N_particles=500000, num_runs=3)
+    run_all_test_cases(N_particles=10000, num_runs=2)
