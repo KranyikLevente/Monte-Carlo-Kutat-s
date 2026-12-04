@@ -665,7 +665,7 @@ def run_experiments(shared_grid, N_particles=5000, num_runs=10, output_dir="simu
             plt.close(fig)
 
 def run_all_test_cases(test_cases_dir="Test_Cases", results_dir="Test_Results",
-                       N_particles=10000, num_runs=3):
+                       N_particles=500000, num_runs=10):
     base = Path(__file__).resolve().parent
     grid_files = sorted((base / test_cases_dir).glob("*/original_grid.npz"))
     print(f"Found {len(grid_files)} test cases.")
